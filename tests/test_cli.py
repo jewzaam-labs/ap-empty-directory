@@ -1,6 +1,7 @@
 """Tests for the CLI module."""
 
 import sys
+from unittest.mock import patch
 
 import pytest
 
@@ -74,7 +75,7 @@ class TestCLIArgumentParsing:
         assert exc_info.value.code == EXIT_SUCCESS
         assert test_file.exists()  # File should still exist
         captured = capsys.readouterr()
-        assert "[DRYRUN]" in captured.err
+        assert "[DRYRUN]" in captured.out
 
     def test_cli_dryrun_short_flag(self, tmp_path, monkeypatch):
         """Test CLI with -n short flag."""
@@ -142,7 +143,7 @@ class TestCLIArgumentParsing:
         # Should have debug output
         captured = capsys.readouterr()
         assert "delete_files_in_directory" in captured.err
-        assert "[DRYRUN]" in captured.err
+        assert "[DRYRUN]" in captured.out
 
 
 class TestCLIQuietOption:
@@ -163,8 +164,9 @@ class TestCLIQuietOption:
         assert exc_info.value.code == EXIT_SUCCESS
         assert not test_file.exists()
         captured = capsys.readouterr()
-        # No output should be produced when quiet
+        # No progress output should be produced when quiet
         assert captured.out == ""
+        assert captured.err == ""
 
     def test_cli_quiet_short_flag(self, tmp_path, monkeypatch, capsys):
         """Test CLI with -q short flag."""
@@ -180,6 +182,7 @@ class TestCLIQuietOption:
         assert not test_file.exists()
         captured = capsys.readouterr()
         assert captured.out == ""
+        assert captured.err == ""
 
     def test_cli_quiet_with_dryrun(self, tmp_path, monkeypatch, capsys):
         """Test CLI with --quiet and --dryrun flags suppresses dryrun output."""
@@ -196,9 +199,23 @@ class TestCLIQuietOption:
         assert exc_info.value.code == EXIT_SUCCESS
         assert test_file.exists()  # File should still exist (dryrun)
         captured = capsys.readouterr()
-        # No output should be produced when quiet, even with dryrun
-        assert "[DRYRUN]" not in captured.out
-        assert captured.out == ""
+        # Dry-run output is the requested result, so --quiet does not hide it
+        assert "[DRYRUN]" in captured.out
+        assert captured.err == ""
+
+    def test_cli_quiet_still_reports_failures(self, tmp_path, monkeypatch, capsys):
+        """--quiet hides progress but not deletion failures."""
+        (tmp_path / "locked.txt").touch()
+        monkeypatch.setattr(
+            sys, "argv", ["ap-empty-directory", str(tmp_path), "--quiet"]
+        )
+
+        with patch("os.remove", side_effect=PermissionError("denied")):
+            with pytest.raises(SystemExit) as exc_info:
+                main()
+
+        assert exc_info.value.code == EXIT_ERROR
+        assert "locked.txt" in capsys.readouterr().err
 
     def test_cli_quiet_with_debug(self, tmp_path, monkeypatch, caplog):
         """Test CLI with --quiet and --debug flags - debug takes precedence."""
@@ -325,8 +342,8 @@ class TestCLIExcludeRegex:
         assert file1.exists()
         assert keep_file.exists()
         captured = capsys.readouterr()
-        assert "[DRYRUN]" in captured.err
-        assert "file1.txt" in captured.err
+        assert "[DRYRUN]" in captured.out
+        assert "file1.txt" in captured.out
 
 
 class TestCLIErrorHandling:
@@ -366,8 +383,6 @@ class TestCLIErrorHandling:
         # Patch empty_directory to raise an unexpected exception
         from ap_empty_directory import cli
 
-        original_empty_directory = cli.empty_directory
-
         def mock_empty_directory(*args, **kwargs):
             raise RuntimeError("Unexpected error for testing")
 
@@ -379,8 +394,75 @@ class TestCLIErrorHandling:
 
         assert exc_info.value.code == EXIT_ERROR
         captured = capsys.readouterr()
-        assert "Unexpected error:" in captured.err
+        assert "Error:" in captured.err
         assert "Unexpected error for testing" in captured.err
 
-        # Restore original function
-        monkeypatch.setattr(cli, "empty_directory", original_empty_directory)
+    def test_cli_unexpected_error_traceback_in_debug(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """--debug records the traceback of an unexpected error."""
+        from ap_empty_directory import cli
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("boom for testing")
+
+        monkeypatch.setattr(cli, "empty_directory", boom)
+        monkeypatch.setattr(sys, "argv", ["ap-empty-directory", str(tmp_path), "-d"])
+
+        with pytest.raises(SystemExit):
+            main()
+
+        assert "Traceback" in capsys.readouterr().err
+
+    def test_cli_exits_error_when_deletion_fails(self, tmp_path, monkeypatch, capsys):
+        """A file that cannot be deleted yields EXIT_ERROR and is listed."""
+        (tmp_path / "locked.txt").touch()
+        monkeypatch.setattr(sys, "argv", ["ap-empty-directory", str(tmp_path)])
+
+        with patch("os.remove", side_effect=PermissionError("denied")):
+            with pytest.raises(SystemExit) as exc_info:
+                main()
+
+        assert exc_info.value.code == EXIT_ERROR
+        assert "locked.txt" in capsys.readouterr().err
+
+    def test_cli_invalid_regex(self, tmp_path, monkeypatch, capsys):
+        """An invalid --exclude-regex exits with an error."""
+        monkeypatch.setattr(
+            sys, "argv", ["ap-empty-directory", str(tmp_path), "-e", "["]
+        )
+
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+
+        assert exc_info.value.code == EXIT_ERROR
+        assert "Error:" in capsys.readouterr().err
+
+    def test_cli_missing_directory_argument(self, monkeypatch):
+        """No positional directory is an argparse usage error."""
+        monkeypatch.setattr(sys, "argv", ["ap-empty-directory"])
+
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+
+        assert exc_info.value.code == 2
+
+    def test_cli_log_file(self, tmp_path, monkeypatch):
+        """--log-file writes log output to the file."""
+        target = tmp_path / "work"
+        target.mkdir()
+        log_file = tmp_path / "out.log"
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["ap-empty-directory", str(target), "-d", "--log-file", str(log_file)],
+        )
+
+        with pytest.raises(SystemExit):
+            main()
+
+        import logging
+
+        for h in list(logging.getLogger("ap_empty_directory").handlers):
+            h.close()
+        assert "delete_files_in_directory" in log_file.read_text(encoding="utf-8")

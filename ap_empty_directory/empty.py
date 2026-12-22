@@ -36,7 +36,7 @@ def _delete_files_in_dir(
                 logger.debug(f"Skipping excluded file: {filepath}")
                 continue
             if dryrun:
-                logger.info(f"[DRYRUN] Deleting file: {filepath}")
+                print(f"[DRYRUN] Deleting file: {filepath}")
             else:
                 logger.debug(f"Deleting file: {filepath}")
             if not dryrun:
@@ -88,7 +88,12 @@ def delete_files_in_directory(
 
     failed_files: list[str] = []
     if recursive:
-        for root, dirs, files in os.walk(directory):
+
+        def _walk_error(err: OSError) -> None:
+            logger.warning(f"Failed to read directory {err.filename}: {err}")
+            failed_files.append(str(err.filename))
+
+        for root, dirs, files in os.walk(directory, onerror=_walk_error):
             failed_files.extend(
                 _delete_files_in_dir(
                     root,

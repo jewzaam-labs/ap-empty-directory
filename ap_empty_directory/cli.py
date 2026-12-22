@@ -1,14 +1,17 @@
 """Command-line interface for ap-empty-directory."""
 
 import argparse
+import logging
 import sys
 
-from ap_common.logging_config import setup_logging
+from ap_common.logging_config import LOG_FORMAT, setup_logging
 from ap_empty_directory.empty import empty_directory
 
 # Exit codes
 EXIT_SUCCESS = 0
 EXIT_ERROR = 1
+
+logger = logging.getLogger(__name__)
 
 
 def main():
@@ -50,16 +53,25 @@ def main():
         "-e",
         type=str,
         default=None,
-        help="regex pattern to exclude files from deletion (matched against filename)",
+        help="regex of filenames to keep",
+    )
+    parser.add_argument(
+        "--log-file",
+        default=None,
+        help="also write log output to this file",
     )
 
     args = parser.parse_args()
 
     # Setup logging
     setup_logging(name="ap_empty_directory", debug=args.debug, quiet=args.quiet)
+    if args.log_file:
+        file_handler = logging.FileHandler(args.log_file, encoding="utf-8")
+        file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
+        logging.getLogger("ap_empty_directory").addHandler(file_handler)
 
     try:
-        empty_directory(
+        failed_files = empty_directory(
             directory=args.directory,
             recursive=args.recursive,
             dryrun=args.dryrun,
@@ -69,7 +81,17 @@ def main():
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(EXIT_ERROR)
     except Exception as e:
-        print(f"Unexpected error: {e}", file=sys.stderr)
+        logger.debug("Unexpected error", exc_info=True)
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(EXIT_ERROR)
+
+    if failed_files:
+        print(
+            f"Error: failed to delete {len(failed_files)} file(s):",
+            file=sys.stderr,
+        )
+        for path in failed_files:
+            print(f"  {path}", file=sys.stderr)
         sys.exit(EXIT_ERROR)
 
     sys.exit(EXIT_SUCCESS)

@@ -62,3 +62,4 @@ ap-empty-directory /path/to/blink --recursive --exclude-regex '\.keep$'
 | `--debug` | `-d` | enable debug output |
 | `--quiet` | `-q` | suppress progress output |
 | `--exclude-regex` | `-e` | regex pattern to exclude files from deletion (matched against filename) |
+| `--log-file` | | also write log output to this file |
