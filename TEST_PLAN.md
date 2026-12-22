@@ -99,7 +99,6 @@ pytest tests/test_module.py::TestClass::test_function
 Test data is:
 - Generated programmatically in fixtures where possible
 - Stored in `tests/fixtures/` when static files are needed
-- Documented in `tests/fixtures/README.md`
 
 **No Git LFS** - all test data must be small (< 100KB) or generated.
 

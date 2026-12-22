@@ -20,7 +20,7 @@ A tool for clearing out directories by removing all files and optionally cleanin
 Key features:
 - Delete files in a directory (non-recursive by default)
 - Optionally recurse into subdirectories with `--recursive`
-- Automatically remove empty directories after file deletion
+- With `--recursive`, remove empty directories after file deletion
 - Dry-run mode to preview changes
 
 ## Installation
@@ -28,6 +28,8 @@ Key features:
 ### Development
 
 ```bash
+git clone https://github.com/jewzaam/ap-empty-directory.git
+cd ap-empty-directory
 make install-dev
 ```
 
@@ -37,20 +39,30 @@ make install-dev
 pip install git+https://github.com/jewzaam/ap-empty-directory.git
 ```
 
+## Development
+
+Run the full quality gate (format, lint, typecheck, tests, coverage) with:
+
+```bash
+make check
+```
+
+The testing strategy is in [TEST_PLAN.md](TEST_PLAN.md).
+
 ## Usage
 
 ```bash
 # Remove files in top-level directory only
-ap-empty-directory /path/to/blink
+python -m ap_empty_directory /path/to/blink
 
 # Remove all files recursively and clean up empty directories
-ap-empty-directory /path/to/blink --recursive
+python -m ap_empty_directory /path/to/blink --recursive
 
 # Preview what would be deleted
-ap-empty-directory /path/to/blink --recursive --dryrun
+python -m ap_empty_directory /path/to/blink --recursive --dryrun
 
 # Remove all files except those matching a pattern
-ap-empty-directory /path/to/blink --recursive --exclude-regex '\.keep$'
+python -m ap_empty_directory /path/to/blink --recursive --exclude-regex '\.keep$'
 ```
 
 ### Options
