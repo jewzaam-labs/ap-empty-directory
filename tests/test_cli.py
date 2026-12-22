@@ -466,3 +466,18 @@ class TestCLIErrorHandling:
         for h in list(logging.getLogger("ap_empty_directory").handlers):
             h.close()
         assert "delete_files_in_directory" in log_file.read_text(encoding="utf-8")
+
+    def test_cli_log_file_unwritable(self, tmp_path, monkeypatch, capsys):
+        """--log-file in a missing directory exits with Error:, no traceback."""
+        target = tmp_path / "work"
+        target.mkdir()
+        bad = tmp_path / "missing" / "out.log"
+        monkeypatch.setattr(
+            sys, "argv", ["ap-empty-directory", str(target), "--log-file", str(bad)]
+        )
+
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+
+        assert exc_info.value.code == EXIT_ERROR
+        assert "Error:" in capsys.readouterr().err

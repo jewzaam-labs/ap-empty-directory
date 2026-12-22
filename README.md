@@ -75,3 +75,12 @@ python -m ap_empty_directory /path/to/blink --recursive --exclude-regex '\.keep$
 | `--quiet` | `-q` | suppress progress output |
 | `--exclude-regex` | `-e` | regex pattern to exclude files from deletion (matched against filename) |
 | `--log-file` | | also write log output to this file |
+
+### Exit codes
+
+| Code | Meaning |
+|------|---------|
+| 0 | success: every file was deleted (or kept by `--exclude-regex`) |
+| 1 | any failure: invalid arguments or directory, unreadable `--log-file`, or one or more files or subdirectories could not be processed |
+
+Earlier versions exited 0 when some deletions failed; scripts must now handle exit 1.
