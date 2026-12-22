@@ -66,7 +66,11 @@ def main():
     # Setup logging
     setup_logging(name="ap_empty_directory", debug=args.debug, quiet=args.quiet)
     if args.log_file:
-        file_handler = logging.FileHandler(args.log_file, encoding="utf-8")
+        try:
+            file_handler = logging.FileHandler(args.log_file, encoding="utf-8")
+        except OSError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(EXIT_ERROR)
         file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
         logging.getLogger("ap_empty_directory").addHandler(file_handler)
 
