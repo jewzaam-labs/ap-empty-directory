@@ -1,5 +1,6 @@
 """Tests for the empty module."""
 
+import os
 from unittest.mock import patch
 
 import pytest
@@ -240,22 +241,17 @@ class TestExcludeRegex:
         assert "Skipping excluded file" in caplog.text
         assert ".keep" in caplog.text
 
-    def test_exclude_dryrun(self, tmp_path, caplog):
+    def test_exclude_dryrun(self, tmp_path, capsys):
         """Test exclude pattern with dryrun mode."""
-        import logging
-
         file1 = tmp_path / "file1.txt"
         keep_file = tmp_path / ".keep"
         file1.touch()
         keep_file.touch()
 
-        with caplog.at_level(logging.INFO):
-            delete_files_in_directory(
-                str(tmp_path), dryrun=True, exclude_regex=r"\.keep$"
-            )
+        delete_files_in_directory(str(tmp_path), dryrun=True, exclude_regex=r"\.keep$")
 
         # file1.txt should be mentioned as would be deleted
-        assert "file1.txt" in caplog.text
+        assert "file1.txt" in capsys.readouterr().out
         # Both files should still exist
         assert file1.exists()
         assert keep_file.exists()
@@ -311,12 +307,9 @@ class TestErrorHandling:
         file2.touch()
 
         # Mock os.remove to fail on first file, succeed on second
-        original_remove = __builtins__["__import__"]("os").remove
-        call_count = 0
+        original_remove = os.remove
 
         def mock_remove(path):
-            nonlocal call_count
-            call_count += 1
             if "file1.txt" in str(path):
                 raise PermissionError("Permission denied")
             original_remove(path)
@@ -397,3 +390,27 @@ class TestErrorHandling:
 
         assert "Failed to clean up empty directories" in caplog.text
         assert failed == []
+
+
+class TestWalkErrors:
+    """Tests for unreadable subdirectories during recursive delete."""
+
+    def test_walk_error_is_reported(self, tmp_path, caplog):
+        """A directory os.walk cannot list is logged and returned as failed."""
+        import logging
+
+        sub = tmp_path / "sub"
+        sub.mkdir()
+        real_scandir = os.scandir
+
+        def fake_scandir(path):
+            if os.fspath(path) == str(sub):
+                raise PermissionError(13, "denied", str(sub))
+            return real_scandir(path)
+
+        with caplog.at_level(logging.WARNING):
+            with patch("os.scandir", side_effect=fake_scandir):
+                failed = delete_files_in_directory(str(tmp_path), recursive=True)
+
+        assert failed == [str(sub)]
+        assert "Failed to read directory" in caplog.text
