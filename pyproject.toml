@@ -24,7 +24,7 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "ap-common @ git+https://github.com/jewzaam/ap-common.git@84ec7bded1f2b66c3e4acfba915c3f2844af13d1",
+    "ap-common @ git+https://github.com/jewzaam/ap-common.git",
 ]
 
 [project.optional-dependencies]
